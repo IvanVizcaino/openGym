@@ -23,6 +23,16 @@ export const isCoach = user => roleOf(user) === 'coach'
 export function keepServerPlan(user, server, merged) {
   if (!isAthlete(user) || !server || !merged) return merged
   lockPlan(server, merged)
+  // lockPlan deletes plan fields absent from the server copy (e.g. an athlete with routines
+  // assigned and no weekdays planned yet, or no dayPlan/programmes). Keep DEF's object/null
+  // shape so views reading S.week[d] or S.dayPlan[iso] after a merge never crash.
+  if (!merged.week || typeof merged.week !== 'object' || Array.isArray(merged.week)) merged.week = {}
+  if (!merged.dayPlan || typeof merged.dayPlan !== 'object' || Array.isArray(merged.dayPlan)) merged.dayPlan = {}
+  if (!merged.programmes || typeof merged.programmes !== 'object' || Array.isArray(merged.programmes)) merged.programmes = {}
+  if (!('programme' in merged)) merged.programme = null
+  if (!('rotation' in merged)) merged.rotation = null
+  if (!('queue' in merged)) merged.queue = null
+  if (!('scheduleMode' in merged)) merged.scheduleMode = null
   return merged
 }
 

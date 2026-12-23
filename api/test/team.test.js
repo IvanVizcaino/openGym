@@ -38,6 +38,22 @@ test('lockPlan puts back the stored plan and its stamps, and leaves the rest alo
   assert.equal(next.theme, 'light');
 });
 
+test('lockPlan: empty client DEF defaults with no planned days report nothing put back', () => {
+  const cur = { routines: [{ id: 'c1', name: 'Push', ex: [] }], edited: { routineOrder: 10 } };
+  const next = {
+    routines: [{ id: 'c1', name: 'Push', ex: [] }],
+    week: {}, dayPlan: {}, programmes: {},
+    programme: null, rotation: null, scheduleMode: null, queue: null,
+    edited: { routineOrder: 10 },
+    workouts: [{ id: 'w1', d: '2026-12-23', routineIds: ['c1'], entries: [] }],
+  };
+  assert.equal(lockPlan(cur, next), false);
+  // Adding a non-empty dayPlan or weekday is still caught and put back.
+  const tampered = { ...next, week: { 3: ['c1'] } };
+  assert.equal(lockPlan(cur, tampered), true);
+  assert.equal('week' in tampered, false);
+});
+
 test('lockPlan: a push that kept the plan reports nothing put back', () => {
   const cur = { routines: [{ id: 'r1', ex: [] }], week: { 2: ['r1'] }, edited: { 'week.2': 1 } };
   const next = JSON.parse(JSON.stringify({ ...cur, workouts: [{ d: 'x' }] }));

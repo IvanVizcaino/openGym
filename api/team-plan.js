@@ -31,8 +31,8 @@ const planStamp = k => {
  * pushed is empty too, since nobody planned anything).
  */
 export function lockPlan(cur, next) {
-  const was = JSON.stringify(pickPlan(next));
   const keepQueue = isMap(cur?.rotation);
+  const was = JSON.stringify(pickPlan(next, keepQueue));
   for (const k of [...PLAN_FIELDS, ...(keepQueue ? [] : ['queue'])]) {
     if (cur && k in cur) next[k] = clone(cur[k]);
     else if (k === 'routines') next[k] = [];
@@ -45,13 +45,25 @@ export function lockPlan(cur, next) {
   const del = isMap(next.deleted) ? { ...next.deleted } : {};
   if (isMap(cur?.deleted?.routines)) del.routines = clone(cur.deleted.routines); else delete del.routines;
   if (Object.keys(del).length) next.deleted = del; else delete next.deleted;
-  return JSON.stringify(pickPlan(next)) !== was;
+  return JSON.stringify(pickPlan(next, keepQueue)) !== was;
 }
 
-const pickPlan = S => {
+// Empty defaults the frontend carries from DEF (`week: {}`, `dayPlan: {}`, `programmes: {}`,
+// `programme: null`, `rotation: null`, `scheduleMode: null`, `queue: null`, `diet: ''`) mean the
+// same as absent: ignoring them here keeps an ordinary athlete push from looking like a plan edit
+// and bumping `_rev` into a 409 conflict on every save.
+const pickPlan = (S, keepQueue = false) => {
   const out = {};
-  for (const k of [...PLAN_FIELDS, 'queue']) if (S && k in S) out[k] = S[k];
-  for (const [k, v] of Object.entries(isMap(S?.edited) ? S.edited : {})) if (planStamp(k)) out['edited.' + k] = v;
-  if (isMap(S?.deleted?.routines)) out.deletedRoutines = S.deleted.routines;
+  for (const k of [...PLAN_FIELDS, ...(keepQueue ? [] : ['queue'])]) {
+    if (!S || !(k in S)) continue;
+    const v = S[k];
+    if (v == null || v === '') continue;
+    if (PER_KEY_PLAN.has(k) && isMap(v) && Object.keys(v).length === 0) continue;
+    out[k] = v;
+  }
+  for (const [k, v] of Object.entries(isMap(S?.edited) ? S.edited : {})) {
+    if (planStamp(k) && !(keepQueue && k === 'queue')) out['edited.' + k] = v;
+  }
+  if (isMap(S?.deleted?.routines) && Object.keys(S.deleted.routines).length) out.deletedRoutines = S.deleted.routines;
   return out;
 };
