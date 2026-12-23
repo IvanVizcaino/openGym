@@ -228,3 +228,45 @@ test('with no signup settings at all: invite-only and no guests, except the very
   const first = await h.call(null, 'POST', '/api/register/options', { name: 'Owner' });
   assert.equal(first.status, 200);
 });
+
+test('an athlete with routines assigned and no planned weekdays can save workouts without rev desync or 409', async t => {
+  const h = await startServer(t);
+  const assigned = await h.call(COACH, 'POST', '/api/team/assign', { athletes: [ATHLETE], routines: ['push'], days: {} });
+  assert.equal(assigned.status, 200);
+  const rid = assigned.body.assigned[ATHLETE].push;
+
+  const g1 = await h.call(ATHLETE, 'GET', '/api/data');
+  assert.equal(g1.status, 200);
+  assert.equal(g1.body.state.week, undefined);
+
+  const now = Date.now();
+  const workout = {
+    id: 'w_unplanned_1', d: new Date(now).toISOString().slice(0, 10),
+    start: now - 1800_000, end: now, name: 'Push', routineIds: [rid],
+    entries: [{ id: '0025', rid, sets: [{ w: 40, r: 8, done: true }] }], vol: 320,
+  };
+  // Client sends DEF-shaped defaults (empty week/dayPlan/programmes, null programme/rotation/queue/scheduleMode).
+  const state = {
+    unit: 'kg', week: {}, dayPlan: {}, programmes: {},
+    programme: null, rotation: null, scheduleMode: null, queue: null,
+    ...g1.body.state, workouts: [workout],
+  };
+
+  const p1 = await h.call(ATHLETE, 'PUT', '/api/data', {
+    state, stamped: true, baseRev: g1.body.rev, baseWid: g1.body.state._wid,
+  });
+  assert.equal(p1.status, 200);
+  const rev = await h.call(ATHLETE, 'GET', '/api/data/rev');
+  assert.equal(rev.body.rev, p1.body.rev, 'server rev matches returned rev when athlete did not touch the plan');
+
+  // Subsequent push using returned rev/wid succeeds cleanly (no spurious 409).
+  const p2 = await h.call(ATHLETE, 'PUT', '/api/data', {
+    state: { ...state, _ts: now + 1000 }, stamped: true, baseRev: p1.body.rev, baseWid: p1.body.wid,
+  });
+  assert.equal(p2.status, 200);
+
+  // Coach activity feed still recorded the finished workout.
+  const feed = await h.call(COACH, 'GET', '/api/team/activity');
+  assert.equal(feed.status, 200);
+  assert.ok(feed.body.items.some(e => e.athleteId === ATHLETE && e.workoutId === 'w_unplanned_1'));
+});

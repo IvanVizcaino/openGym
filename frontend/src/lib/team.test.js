@@ -26,6 +26,26 @@ describe('keepServerPlan', () => {
     expect(m.workouts).toEqual([{ d: 'x' }])
   })
 
+  it('keeps empty map/null defaults when the server has routines assigned with no planned weekdays', () => {
+    const unplannedServer = { routines: [{ id: 'c1', name: 'Push', ex: [] }], edited: { routineOrder: 5 } }
+    const localMerged = {
+      routines: [{ id: 'c1', name: 'Push', ex: [] }],
+      week: {}, dayPlan: {}, programmes: {},
+      programme: null, rotation: null, queue: null, scheduleMode: null,
+      workouts: [{ id: 'w1', d: '2026-12-23' }],
+    }
+    const m = keepServerPlan({ role: 'athlete' }, unplannedServer, localMerged)
+    expect(m.routines).toEqual(unplannedServer.routines)
+    expect(m.week).toEqual({})
+    expect(m.dayPlan).toEqual({})
+    expect(m.programmes).toEqual({})
+    expect(m.programme).toBe(null)
+    expect(m.rotation).toBe(null)
+    expect(m.queue).toBe(null)
+    expect(m.scheduleMode).toBe(null)
+    expect(m.workouts).toEqual([{ id: 'w1', d: '2026-12-23' }])
+  })
+
   it('leaves a coach and a copy with no server alone; a profile with no role trains', () => {
     expect(keepServerPlan({ role: 'coach' }, server, merged()).routines[0].id).toBe('sample')
     expect(keepServerPlan({}, server, merged()).routines).toEqual(server.routines)
